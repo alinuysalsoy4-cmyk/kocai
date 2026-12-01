@@ -1,0 +1,135 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id            String    @id @default(cuid())
+  name          String
+  email         String    @unique
+  password      String
+  role          String    @default("STUDENT") // STUDENT | TEACHER | ADMIN
+  examType      String?   // TYT | AYT | LGS (for students)
+  targetScore   Float?    // Hedef net
+  targetUniversity String? // Hedef üniversite/bölüm
+  gradeLevel    Int?      // Sınıf (8, 9, 10, 11, 12)
+  schoolId      String?
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  school        School?   @relation(fields: [schoolId], references: [id])
+  mockExams     MockExam[]
+  studyPlans    StudyPlan[]
+  dailyCheckins DailyCheckin[]
+  teacherStudents TeacherStudent[] @relation("TeacherRelation")
+  studentTeachers TeacherStudent[] @relation("StudentRelation")
+  teacherNotes  TeacherNote[]  @relation("NoteTarget")
+  writtenNotes  TeacherNote[]  @relation("NoteAuthor")
+}
+
+model School {
+  id        String   @id @default(cuid())
+  name      String
+  city      String?
+  createdAt DateTime @default(now())
+  users     User[]
+}
+
+model TeacherStudent {
+  id        String   @id @default(cuid())
+  teacherId String
+  studentId String
+  createdAt DateTime @default(now())
+
+  teacher   User @relation("TeacherRelation", fields: [teacherId], references: [id])
+  student   User @relation("StudentRelation", fields: [studentId], references: [id])
+
+  @@unique([teacherId, studentId])
+}
+
+model MockExam {
+  id        String   @id @default(cuid())
+  userId    String
+  examName  String
+  examType  String   // TYT | AYT | LGS
+  examDate  DateTime
+  publisher String?  // Yayınevi (AYT, Hız, İsem vs.)
+  createdAt DateTime @default(now())
+
+  user           User            @relation(fields: [userId], references: [id], onDelete: Cascade)
+  subjectResults SubjectResult[]
+}
+
+model SubjectResult {
+  id         String @id @default(cuid())
+  mockExamId String
+  subject    String // Türkçe, Matematik, vb.
+  topic      String? // Konu (opsiyonel, genel ders girişi de olabilir)
+  correct    Int    @default(0)
+  wrong      Int    @default(0)
+  empty      Int    @default(0)
+  net        Float  @default(0)
+  totalQuestions Int @default(0)
+
+  mockExam   MockExam @relation(fields: [mockExamId], references: [id], onDelete: Cascade)
+}
+
+model StudyPlan {
+  id          String   @id @default(cuid())
+  userId      String
+  weekStart   DateTime
+  isAiGenerated Boolean @default(false)
+  notes       String?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  user        User           @relation(fields: [userId], references: [id], onDelete: Cascade)
+  items       StudyPlanItem[]
+}
+
+model StudyPlanItem {
+  id          String   @id @default(cuid())
+  planId      String
+  dayOfWeek   Int      // 0=Pazartesi ... 6=Pazar
+  subject     String
+  topic       String
+  durationMin Int      @default(60)
+  completed   Boolean  @default(false)
+  priority    String   @default("MEDIUM") // HIGH | MEDIUM | LOW
+
+  plan        StudyPlan @relation(fields: [planId], references: [id], onDelete: Cascade)
+}
+
+model DailyCheckin {
+  id           String   @id @default(cuid())
+  userId       String
+  date         DateTime
+  mood         Int      // 1-5 (1=Çok Kötü, 5=Harika)
+  anxietyLevel Int      // 1-10
+  dailyGoal    String?
+  notes        String?
+  streakDay    Int      @default(1)
+  createdAt    DateTime @default(now())
+
+  user         User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, date])
+}
+
+model TeacherNote {
+  id        String   @id @default(cuid())
+  targetId  String   // Student being noted
+  authorId  String   // Teacher writing the note
+  content   String
+  createdAt DateTime @default(now())
+
+  target    User @relation("NoteTarget", fields: [targetId], references: [id])
+  author    User @relation("NoteAuthor", fields: [authorId], references: [id])
+}
